@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>مدیریت تلگرام اشتراکی</title>
+<style>body{background:#181818;color:#fff;font:15px/1.7 system-ui,sans-serif;margin:0;color-scheme:dark}main{max-width:520px;margin:auto;padding:16px}
+.c{background:#262626;border-radius:18px;padding:14px;margin-top:12px;overflow-wrap:anywhere}.m{color:#a5a5ad}
+input,button{font:inherit;border:0;border-radius:99px;padding:10px 16px}input{display:block;box-sizing:border-box;width:100%;background:#262626;color:#fff;margin-top:10px}
+button{background:#5278f5;color:#fff;margin-top:10px;margin-left:6px;cursor:pointer}.red{background:#8f2d3b}a{color:#9db4ff}</style></head>
+<body><main><h1>مدیریت تلگرام اشتراکی</h1><div id="app"></div></main>
+<script src="config.js"></script>
+<script>
+const KEY="telegram-eshteraki",TYPE=["کانال","گروه","ربات","اکانت"],ST={pending:"در انتظار",approved:"تأییدشده",rejected:"ردشده"};
+const app=document.getElementById("app"),esc=t=>String(t??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let token=sessionStorage.getItem("adm")||"",rows=[];
+const local=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}};
+async function api(path,o={}){const r=await fetch(SUPABASE_URL+path,{...o,headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json",...(token&&{Authorization:"Bearer "+token}),...o.headers}});
+  if(r.status===401){logout();throw Error("دوباره وارد شوید")}if(!r.ok)throw Error("خطای سرور "+r.status);const t=await r.text();return t?JSON.parse(t):null}
+function logout(){token="";sessionStorage.removeItem("adm");login()}
+function login(msg=""){app.innerHTML=`<form id="f"><input name="email" type="email" placeholder="ایمیل مدیر" required dir="ltr"><input name="password" type="password" placeholder="رمز" required dir="ltr"><button>ورود</button><p>${esc(msg)}</p></form>`}
+async function load(){try{
+  rows=CLOUD?await api("/rest/v1/items?select=*&order=created_at.desc"):(local().subs||[]);
+  rows.sort((a,b)=>(b.status==="pending")-(a.status==="pending"));
+  app.innerHTML=(CLOUD?'<button data-a="out">خروج</button>':'<p class="c">حالت آزمایشی: Supabase وصل نیست و فقط درخواست‌های همین مرورگر دیده می‌شوند.</p>')+'<button data-a="reload">تازه‌سازی</button>'+
+  (rows.map((r,i)=>`<div class="c"><b>${esc(r.name)}</b> <span class="m">${TYPE[r.type||0]}، ${esc(CAT_NAMES[r.category])}، ${ST[r.status]}</span><br>${r.username?`<a dir="ltr" target="_blank" rel="noopener" href="https://t.me/${encodeURIComponent(r.username)}">@${esc(r.username)}</a>`:r.invite?`<a target="_blank" rel="noopener" href="https://t.me/+${encodeURIComponent(r.invite)}">لینک دعوت</a>`:""}<p>${esc(r.description)}</p><p class="m">اعضا: ${esc(r.members)} ${r.contact?"| تماس: "+esc(r.contact):""}</p><button data-a="approved" data-i="${i}">تأیید</button><button data-a="rejected" data-i="${i}">رد</button><button class="red" data-a="del" data-i="${i}">حذف</button></div>`).join("")||'<p class="c">درخواستی نیست.</p>')
+}catch(e){if(token)app.innerHTML=`<p class="c">${esc(e.message)}</p>`;else if(CLOUD)login(e.message)}}
+app.addEventListener("submit",async e=>{e.preventDefault();try{const d=await api("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});token=d.access_token;sessionStorage.setItem("adm",token);load()}catch(x){login("ورود ناموفق بود")}});
+app.addEventListener("click",async e=>{const {a,i}=e.target.dataset;if(!a)return;if(a==="out")return logout();if(a==="reload")return load();
+  if(a==="del"&&!confirm("حذف شود؟"))return;const r=rows[i];
+  try{if(CLOUD)await api("/rest/v1/items?id=eq."+encodeURIComponent(r.id),a==="del"?{method:"DELETE"}:{method:"PATCH",body:JSON.stringify({status:a})});
+  else{const d=local();d.subs=d.subs.flatMap(x=>x.id!==r.id?[x]:a==="del"?[]:[{...x,status:a}]);localStorage.setItem(KEY,JSON.stringify(d))}load()}catch(x){alert(x.message)}});
+CLOUD&&!token?login():load();
+</script></body></html>
